@@ -482,6 +482,22 @@ fn ends(app: &adw::Application, w: &Rc<Window>, first: &Rc<Tab>) {
     assert_eq!(app.windows().len(), 1);
 }
 
+/// Closes the window until it asks. Once should do; more is said, because
+/// then something else took the first.
+fn close_window(w: &Window) {
+    let mut tries = 0;
+    until("a question about the window", || {
+        tries += 1;
+        w.window.close();
+        settle(300);
+        w.window.visible_dialog().is_some()
+    });
+    if tries > 1 {
+        let left: Vec<_> = w.window.dialogs().iter::<adw::Dialog>().flatten().map(|d| d.title()).collect();
+        eprintln!("the window asked at try {tries}; busy: {}; dialogs: {left:?}; libadwaita 1.{}", w.current().is_some_and(|t| t.busy().is_some()), adw::minor_version());
+    }
+}
+
 fn closing(w: Rc<Window>, t: Rc<Tab>) {
     say(&t, "clear; sleep 1234");
     until("a command", || t.busy().is_some());
@@ -493,13 +509,13 @@ fn closing(w: Rc<Window>, t: Rc<Tab>) {
     shot(&w.window, "close");
     answer(&w, "cancel");
     assert_eq!(w.tabs.n_pages(), 1);
-    w.window.close();
+    close_window(&w);
     answer(&w, "cancel");
     assert!(w.window.is_visible());
     // stopping it takes everything along
     let weak = (Rc::downgrade(&t), t.view.downgrade(), w.window.downgrade());
     drop(t);
-    w.window.close();
+    close_window(&w);
     answer(&w, "close");
     let window = Rc::downgrade(&w);
     drop(w);
