@@ -111,7 +111,7 @@ fn main() {
     std::fs::create_dir_all(home.join("Projects")).unwrap();
     // an sh that is really bash would wait for enter after a paste
     std::fs::write(home.join("inputrc"), "set enable-bracketed-paste off\n").unwrap();
-    for (name, value) in [("HOME", home.clone()), ("XDG_CONFIG_HOME", home.join("config")), ("XDG_DATA_HOME", home.join("data")), ("SHELL", "/bin/sh".into()), ("PS1", "$ ".into()), ("INPUTRC", home.join("inputrc"))] {
+    for (name, value) in [("HOME", home.clone()), ("XDG_CONFIG_HOME", home.join("config")), ("XDG_DATA_HOME", home.join("data")), ("SHELL", std::env::var_os("SPLASH_SHELL").unwrap_or("/bin/sh".into()).into()), ("PS1", "$ ".into()), ("INPUTRC", home.join("inputrc"))] {
         // no other thread runs yet
         unsafe { std::env::set_var(name, value) };
     }
@@ -177,7 +177,9 @@ fn the_shell(w: &Rc<Window>, t: &Rc<Tab>) {
     t.view.paste_text(&format!("cat > big <<'X'\n{}\nX\n", "0123456789abcdef\n".repeat(20_000).trim_end()), true);
     say(t, "wc -c < big; echo r''ead");
     shows(t, "\nread");
-    assert!(text(t).contains("\n340000\n"), "everything arrived");
+    // (some shells say it behind the prompt)
+    assert!(text(t).contains("340000
+"), "everything arrived");
 }
 
 /// What programs with a lot to show use, for the pictures.
@@ -356,6 +358,8 @@ fn zooming(w: &Rc<Window>, t: &Rc<Tab>) {
 
 fn pasting(w: &Rc<Window>, t: &Rc<Tab>) {
     say(t, "clear");
+    until("an empty screen", || text(t).trim_end() == "$");
+    settle(50);
     let clipboard = t.view.clipboard();
     clipboard.set_text("echo pasted");
     act(w, "win.paste");
@@ -370,12 +374,13 @@ fn pasting(w: &Rc<Window>, t: &Rc<Tab>) {
     assert!(!text(t).contains("three"));
     act(w, "win.paste");
     answer(w, "paste");
-    shows(t, "\nthree");
+    // the command, and what it says (some shells print it behind the prompt)
+    until("both ran", || text(t).matches("three").count() == 2);
     // copy
     t.view.with(|v| v.select_all());
     act(w, "win.copy");
     let copied = glib::MainContext::default().block_on(clipboard.read_text_future()).unwrap().unwrap();
-    assert!(copied.contains("two\n$ echo three\nthree"), "{copied}");
+    assert!(copied.matches("three").count() == 2 && copied.lines().count() > 4, "{copied}");
     // the program fills it too
     say(t, "printf '\\033]52;c;aGVsbG8=\\007'");
     until("the program's text", || glib::MainContext::default().block_on(clipboard.read_text_future()).ok().flatten().is_some_and(|t| t == "hello"));

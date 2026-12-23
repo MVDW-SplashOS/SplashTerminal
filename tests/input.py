@@ -17,6 +17,8 @@ import time
 
 PROGRAM = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else "target/debug/splash-terminal")
 HOME = tempfile.mkdtemp(prefix="splash-terminal-input-")
+# (sh is another shell on every system)
+SH = os.environ.get("SPLASH_SHELL", "/bin/sh")
 SHOTS = os.environ.get("SPLASH_SHOTS")
 X = ctypes.CDLL("libX11.so.6")
 T = ctypes.CDLL("libXtst.so.6")
@@ -36,7 +38,7 @@ class Screen:
         self.name = ":" + os.read(read, 16).decode().strip()
         self.d = ctypes.c_void_p(X.XOpenDisplay(self.name.encode()))
         self.env = {k: v for k, v in os.environ.items() if k not in ("WAYLAND_DISPLAY", "XAUTHORITY", "ENV")}
-        self.env.update(DISPLAY=self.name, GDK_BACKEND="x11", DBUS_SESSION_BUS_ADDRESS="disabled:", GSETTINGS_BACKEND="memory", HOME=HOME, XDG_CONFIG_HOME=HOME + "/config", XDG_DATA_HOME=HOME + "/data", XDG_STATE_HOME=HOME + "/state", XDG_CACHE_HOME=HOME + "/cache", SHELL="/bin/sh", PS1="$ ", GTK_IM_MODULE="gtk-im-context-simple")
+        self.env.update(DISPLAY=self.name, GDK_BACKEND="x11", DBUS_SESSION_BUS_ADDRESS="disabled:", GSETTINGS_BACKEND="memory", HOME=HOME, XDG_CONFIG_HOME=HOME + "/config", XDG_DATA_HOME=HOME + "/data", XDG_STATE_HOME=HOME + "/state", XDG_CACHE_HOME=HOME + "/cache", SHELL=SH, PS1="$ ", GTK_IM_MODULE="gtk-im-context-simple")
         self.layout("us")
 
     def layout(self, *args):
@@ -126,9 +128,9 @@ def main():
     equal(subprocess.run([PROGRAM, "--nonsense"], env=s.env, capture_output=True).returncode, 2)
     log = open(HOME + "/log", "w+")
     with open(HOME + "/start", "w") as f:
-        f.write('echo "$@" > args\nexec /bin/sh\n')
+        f.write(f'echo "$@" > args\nexec {SH}\n')
     # no option at all behind the --: GApplication takes the -- away then
-    p = subprocess.Popen([PROGRAM, "--", "/bin/sh", "start", "it"], env=s.env, cwd=HOME, stderr=log)
+    p = subprocess.Popen([PROGRAM, "--", SH, "start", "it"], env=s.env, cwd=HOME, stderr=log)
     try:
         until("the shell", lambda: read("args"))
         equal(read("args"), b"it\n")
