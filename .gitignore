@@ -1,0 +1,7 @@
+target/
+vendor/
+.cargo/
+.cargo-home/
+*.profraw
+ghostty/
+ghostty.tar.gz

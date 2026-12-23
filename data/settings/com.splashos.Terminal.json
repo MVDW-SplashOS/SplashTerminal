@@ -1,0 +1,107 @@
+{
+  "api": 1,
+  "groups": [
+    {
+      "title": "Appearance",
+      "settings": [
+        {
+          "key": "style",
+          "type": "choice",
+          "title": "Style",
+          "choices": [
+            { "value": "system", "title": "Follow System" },
+            { "value": "light", "title": "Light" },
+            { "value": "dark", "title": "Dark" }
+          ],
+          "default": "system"
+        },
+        {
+          "key": "palette",
+          "type": "choice",
+          "title": "Colors",
+          "choices": [
+            { "value": "splash", "title": "Splash" },
+            { "value": "catppuccin", "title": "Catppuccin" },
+            { "value": "gruvbox", "title": "Gruvbox" },
+            { "value": "nord", "title": "Nord" },
+            { "value": "solarized", "title": "Solarized" },
+            { "value": "tokyo-night", "title": "Tokyo Night" },
+            { "value": "tango", "title": "Tango" }
+          ],
+          "default": "splash"
+        },
+        {
+          "key": "font",
+          "type": "text",
+          "title": "Font",
+          "subtitle": "With its size, such as Source Code Pro 11. Empty for the system's monospace font",
+          "default": ""
+        }
+      ]
+    },
+    {
+      "title": "Cursor",
+      "settings": [
+        {
+          "key": "cursor",
+          "type": "choice",
+          "title": "Shape",
+          "choices": [
+            { "value": "block", "title": "Block" },
+            { "value": "bar", "title": "Bar" },
+            { "value": "underline", "title": "Underline" }
+          ],
+          "default": "block"
+        },
+        {
+          "key": "blink",
+          "type": "switch",
+          "title": "Blinking",
+          "default": true
+        }
+      ]
+    },
+    {
+      "title": "Behavior",
+      "settings": [
+        {
+          "key": "scrollback",
+          "type": "number",
+          "title": "Lines to Keep",
+          "subtitle": "How far back you can scroll, in new tabs",
+          "min": 0,
+          "max": 1000000,
+          "default": 10000
+        },
+        {
+          "key": "command",
+          "type": "text",
+          "title": "Custom Command",
+          "subtitle": "Runs in new tabs in place of your shell",
+          "default": ""
+        },
+        {
+          "key": "bell",
+          "type": "switch",
+          "title": "Alert Sound",
+          "subtitle": "When a program rings the bell",
+          "default": true
+        },
+        {
+          "key": "notify",
+          "type": "switch",
+          "title": "Notify When Commands Finish",
+          "subtitle": "For commands of more than ten seconds that you are not watching",
+          "default": true
+        },
+        {
+          "key": "confirm-close",
+          "type": "switch",
+          "title": "Ask Before Stopping Commands",
+          "subtitle": "When you close a tab or window with a running command",
+          "default": true
+        }
+      ]
+    }
+  ]
+}

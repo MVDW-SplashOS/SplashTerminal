@@ -1,0 +1,92 @@
+# Packages splash_terminal for SplashBuilder: runs the tests, proves that the
+# offline build works, puts the sources with everything they need (crates,
+# libghostty and its Zig packages) in one tarball, and publishes it as a
+# pre-release (v<version>). Runs on every push to main.
+name: package splash_terminal
+
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*.*.*"
+
+permissions:
+  contents: write
+
+env:
+  ZIG_VERSION: 0.17.1
+  ZIG_SHA256: 3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a
+
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout the sources
+        uses: actions/checkout@v4
+
+      - name: Read the package version from Cargo.toml
+        id: version
+        run: |
+          ver="$(sed -n 's/^version *= *"\(.*\)".*$/\1/p' Cargo.toml | head -n1)"
+          echo "version=$ver" >> "$GITHUB_OUTPUT"
+          echo "package version: $ver"
+
+      - name: Install the libraries and what the tests use
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libgtk-4-dev libadwaita-1-dev libxtst6 xvfb xauth x11-xkb-utils fonts-dejavu-core
+
+      - name: Set up the rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Set up Zig
+        run: |
+          curl -fsSL -o /tmp/zig.tar.xz "https://ziglang.org/download/$ZIG_VERSION/zig-x86_64-linux-$ZIG_VERSION.tar.xz"
+          echo "$ZIG_SHA256  /tmp/zig.tar.xz" | sha256sum -c
+          mkdir -p "$HOME/zig" && tar -xJf /tmp/zig.tar.xz -C "$HOME/zig" --strip-components=1
+          echo "$HOME/zig" >> "$GITHUB_PATH"
+
+      - name: Vendor the crates, libghostty and its Zig packages
+        run: packaging/vendor.sh
+
+      - name: Build (offline, vendored)
+        run: |
+          . packaging/env.sh
+          cargo build --release --offline
+
+      - name: Tests
+        run: |
+          . packaging/env.sh
+          export DBUS_SESSION_BUS_ADDRESS=disabled: GSETTINGS_BACKEND=memory GDK_BACKEND=x11 GSK_RENDERER=cairo
+          cargo clippy --release --offline --all-targets -- -D warnings
+          cargo test --release --offline --lib
+          xvfb-run -a cargo test --release --offline --test gui
+          python3 tests/input.py target/release/splash-terminal
+
+      - name: Assemble the source package tarball
+        id: package
+        run: |
+          ver="${{ steps.version.outputs.version }}"
+          pkg="splash_terminal-$ver"
+          mkdir -p "stage/$pkg"
+          cp -r Cargo.toml Cargo.lock README.md LICENSE src tests data .cargo vendor ghostty "stage/$pkg/"
+          # the build recipe, as in every repacked package
+          cp -r packaging/. "stage/$pkg/"
+          tar --owner=0 --group=0 --numeric-owner \
+              -cJf "$pkg.tar.xz" -C stage "$pkg"
+          echo "tarball=$pkg.tar.xz" >> "$GITHUB_OUTPUT"
+
+      - name: Publish the pre-release
+        if: github.event_name != 'pull_request'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: "v${{ steps.version.outputs.version }}"
+          name: "splash_terminal ${{ steps.version.outputs.version }}"
+          prerelease: true
+          fail_on_unmatched_files: true
+          files: ${{ steps.package.outputs.tarball }}

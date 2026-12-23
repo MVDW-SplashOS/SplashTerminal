@@ -1,0 +1,10 @@
+.numeric { font-feature-settings: "tnum"; }
+progressbar.osd { min-height: 3px; }
+
+/* a window where a slip of the finger costs more */
+window.terminal.root headerbar, window.terminal.root tabbar { background-color: mix(@headerbar_bg_color, @error_bg_color, .35); }
+window.terminal.remote headerbar, window.terminal.remote tabbar { background-color: mix(@headerbar_bg_color, @purple_3, .3); }
+
+.palette { padding: 3px; border-radius: 12px; }
+.palette:checked { box-shadow: 0 0 0 2px @accent_bg_color; background: none; }
+.palette > box > widget { border-radius: 9px; }
