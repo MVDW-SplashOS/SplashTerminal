@@ -1,9 +1,10 @@
 # splash-terminal - SplashOS Terminal. Needs gtk4, splash_adwaita, rust and
-# zig 0.17 (libghostty is written in Zig).
+# zig_0_17 (libghostty is written in Zig).
 # The crates, libghostty and its Zig packages are in the release tarball:
 # offline build.
 export CARGO_HOME="$PWD/.cargo-home"
 . ./env.sh
+export ZIG=/usr/bin/zig-0.17
 cargo build --release --offline
 
 install -v -D -m755 target/release/splash-terminal /usr/bin/splash-terminal
