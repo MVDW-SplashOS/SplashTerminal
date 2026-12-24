@@ -15,5 +15,6 @@ pub mod search;
 pub mod settings;
 pub mod tab;
 pub mod term;
-pub mod ui;
 pub mod view;
+
+pub use splash_ui as ui;

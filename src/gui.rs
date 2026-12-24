@@ -54,7 +54,7 @@ pub fn startup(app: &adw::Application) {
     glib::set_application_name("Terminal");
     gtk::Window::set_default_icon_name(APP_ID);
     ui::style(include_str!("style.css"));
-    ui::about(app, APP_ID, "Terminal");
+    ui::about!(app, APP_ID, "Terminal");
     let a = app.clone();
     ui::action(app, app, "app", "new-window", &[], move || {
         let folder = current(&a).and_then(|w| w.current()).and_then(|t| t.folder());

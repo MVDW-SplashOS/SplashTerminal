@@ -32,6 +32,7 @@ png = "0.18"
 # The crates on crates.io cannot build the library themselves yet. This
 # revision goes with libghostty-vt 1.1.0.
 libghostty-vt = { git = "https://github.com/Uzaaft/libghostty-rs", rev = "2ebb50de3415da4fe3c473f3a10951347a268c87", features = ["vendored"] }
+splash-ui = { git = "https://github.com/MVDW-SplashOS/SplashKit" }
 
 [profile.release]
 lto = true
