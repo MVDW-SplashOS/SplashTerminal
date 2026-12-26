@@ -13,6 +13,12 @@ on:
     tags:
       - "v*.*.*"
 
+# one at a time, the newest push last: two at once could leave the older
+# sources in the release
+concurrency:
+  group: package-${{ github.event_name == 'pull_request' && github.ref || 'release' }}
+  cancel-in-progress: false
+
 permissions:
   contents: write
 
@@ -36,13 +42,23 @@ jobs:
 
       - name: Install the libraries and what the tests use
         run: |
+          sudo rm -f /var/lib/man-db/auto-update # (slow, and nobody reads them here)
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libgtk-4-dev libadwaita-1-dev libxtst6 xvfb xauth x11-xkb-utils fonts-dejavu-core
 
       - name: Set up the rust toolchain
+        id: rust
         uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
+
+      # Only for this very Cargo.lock: cargo does not see that a vendored git
+      # crate has another revision, so a near match would check old code.
+      - name: Keep the built crates for the next time
+        uses: actions/cache@v4
+        with:
+          path: target
+          key: target-${{ steps.rust.outputs.cachekey }}-${{ hashFiles('Cargo.lock') }}
 
       - name: Set up Zig
         run: |
@@ -51,7 +67,17 @@ jobs:
           mkdir -p "$HOME/zig" && tar -xJf /tmp/zig.tar.xz -C "$HOME/zig" --strip-components=1
           echo "$HOME/zig" >> "$GITHUB_PATH"
 
+      # to find its packages vendor.sh builds libghostty as a whole: minutes
+      - name: Keep libghostty and its Zig packages for the next time
+        id: ghostty
+        uses: actions/cache@v4
+        with:
+          path: ghostty
+          key: ghostty-${{ env.ZIG_VERSION }}-${{ hashFiles('packaging/vendor.sh') }}
+
       - name: Vendor the crates, libghostty and its Zig packages
+        env:
+          GHOSTTY_KEPT: ${{ steps.ghostty.outputs.cache-hit }}
         run: packaging/vendor.sh
 
       - name: Build (offline, vendored)
@@ -77,7 +103,7 @@ jobs:
           cp -r Cargo.toml Cargo.lock README.md LICENSE src tests data .cargo vendor ghostty "stage/$pkg/"
           # the build recipe, as in every repacked package
           cp -r packaging/. "stage/$pkg/"
-          tar --owner=0 --group=0 --numeric-owner \
+          XZ_OPT=-T0 tar --owner=0 --group=0 --numeric-owner \
               -cJf "$pkg.tar.xz" -C stage "$pkg"
           echo "tarball=$pkg.tar.xz" >> "$GITHUB_OUTPUT"
 

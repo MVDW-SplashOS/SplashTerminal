@@ -11,6 +11,13 @@ SHA256=e6bc7f1299b57c74c61fbf8d8a05cc102974d0a848731dae568bb7a362eee570
 
 mkdir -p .cargo
 cargo vendor --locked vendor > .cargo/config.toml
+# the same files as the last time: a new date, of a folder too, would build crates again
+find vendor -exec touch -h -d 2020-01-01 {} +
+
+# (the workflow has kept ghostty/ of this very script)
+if [ "${GHOSTTY_KEPT-}" = true ] && [ -d ghostty/zig-pkg ]; then
+    exit 0
+fi
 
 rm -rf ghostty ghostty.tar.gz
 curl -fsSL -o ghostty.tar.gz "https://release.files.ghostty.org/libghostty-vt/$VERSION/libghostty-vt-$VERSION.tar.gz"
