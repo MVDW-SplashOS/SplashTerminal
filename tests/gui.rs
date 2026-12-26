@@ -47,8 +47,9 @@ fn strict() {
     glib::log_set_writer_func(|level, fields| {
         if matches!(level, glib::LogLevel::Critical | glib::LogLevel::Warning) {
             let msg = fields.iter().find(|f| f.key() == "MESSAGE").and_then(|f| f.value_str()).unwrap_or("").to_string();
-            // the test display has no portals and no notification daemon
-            if !["portal", "Vulkan", "EGL", "a11y", "accessib", "dconf", "org.freedesktop.Notifications", "session bus"].iter().any(|s| msg.contains(s)) {
+            // the test display has no portals and no notification daemon; the
+            // last is of GTK 4.24 on Xwayland
+            if !["portal", "Vulkan", "EGL", "a11y", "accessib", "dconf", "org.freedesktop.Notifications", "session bus", "gdk_frame_timings_submitted"].iter().any(|s| msg.contains(s)) {
                 eprintln!("GTK complained: {msg}\n{}", std::backtrace::Backtrace::force_capture());
                 std::process::abort();
             }

@@ -10,6 +10,7 @@ import ctypes
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -19,6 +20,8 @@ PROGRAM = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else "target/debug/sp
 HOME = tempfile.mkdtemp(prefix="splash-terminal-input-")
 # (sh is another shell on every system)
 SH = os.environ.get("SPLASH_SHELL", "/bin/sh")
+# the middle of the tab bar, under the header
+BAR = 66
 SHOTS = os.environ.get("SPLASH_SHOTS")
 X = ctypes.CDLL("libX11.so.6")
 T = ctypes.CDLL("libXtst.so.6")
@@ -136,10 +139,11 @@ def main():
         equal(read("args"), b"it\n")
         time.sleep(1.0)
         run(s)
+        dragging(s)
         s.key("w", "Control_L", "Shift_L")
         until("it ends with its last tab", lambda: p.poll() is not None)
         log.seek(0)
-        said = [l for l in log.read().splitlines() if re.search("CRITICAL|WARNING", l) and not re.search("portal|accessib|a11y|dconf|session bus|Vulkan|EGL", l)]
+        said = [l for l in log.read().splitlines() if re.search("CRITICAL|WARNING", l) and not re.search("portal|accessib|a11y|dconf|session bus|Vulkan|EGL|gdk_frame_timings_submitted", l)]
         equal(said, [])
         equal(p.returncode, 0)
         print("input: all passed")
@@ -245,6 +249,52 @@ def run(s):
     s.shot("main-menu")
     s.key("Escape")
     time.sleep(0.4)
+
+
+def dragging(s):
+    """A tab goes to another place with the program in it, however long it takes."""
+    # (no Shift here: XTest does not have it on Xwayland 26)
+    with open(HOME + "/listen", "w") as f:
+        f.write(f"cd {HOME}; echo $$ > pid; while read l; do echo $l > heard; done\n")
+
+    def listener():
+        if os.path.exists(HOME + "/pid"):
+            os.remove(HOME + "/pid")
+        # the button for a new tab
+        s.click(28, 28)
+        time.sleep(0.8)
+        s.type("exec sh listen\n")
+        return int(until("the program of the tab", lambda: read("pid")))
+
+    def drag(name, start, end, meanwhile=lambda: None):
+        s.click(start, BAR)
+        time.sleep(0.6)
+        s.button(1, True)
+        for i in range(13):
+            s.move(start, BAR + 12 * i)
+        # away from the bar it is in no window at all
+        time.sleep(0.6)
+        meanwhile()
+        s.shot("dragging-" + name)
+        for i in range(1, 11):
+            s.move(start + (end[0] - start) * i / 10, BAR + 144 + (end[1] - BAR - 144) * i / 10)
+        time.sleep(0.3)
+        s.button(1, False)
+        time.sleep(0.8)
+        s.move(400, 300)
+        s.shot("dragged-" + name)
+
+    pid = listener()
+    # (not to a window of its own: X needs a window manager for a drop on nothing)
+    drag("back", 600, (150, BAR))
+    assert os.path.exists(f"/proc/{pid}"), "dragging stopped the program"
+    s.type("back\n")
+    until("the program after dragging", lambda: read("heard") == b"back\n")
+    os.kill(pid, signal.SIGKILL)
+    time.sleep(0.6)
+    # a program that ends on the way: its tab goes as soon as it is dropped
+    pid = listener()
+    drag("ended", 600, (150, BAR), lambda: os.kill(pid, signal.SIGKILL))
 
 
 def place(s):

@@ -350,23 +350,26 @@ impl Window {
             glib::Propagation::Proceed
         ));
         self.tabs.connect_page_detached(with_window!(
-            |w, tabs, page, _at| {
-                // the menu of the tab that went
-                w.menu_page.take();
-                let gone = page.child();
-                // to another window it goes with its program
-                glib::idle_add_local_once(move || {
-                    if gone.root().is_none() {
-                        TABS.with_borrow_mut(|t| t.iter().position(|(root, _)| *root == gone).map(|i| t.swap_remove(i)));
-                    }
-                });
-                if tabs.n_pages() == 0 {
-                    w.sure.set(true);
-                    w.window.close();
-                }
-            },
+            // the menu of the tab that went; it may be on its way to another
+            // place, and then it is nowhere until the mouse lets go
+            |w, _tabs, _page, _at| drop(w.menu_page.take()),
             ()
         ));
+        self.tabs.connect_page_attached(|_tabs, page, _at| {
+            let child = page.child();
+            // who dragged it is not done yet
+            glib::idle_add_local_once(move || {
+                // its program ended on the way
+                let tab = TABS.with_borrow(|t| t.iter().find(|(root, _)| *root == child).map(|(_, t)| t.clone()));
+                if let Some(t) = tab.filter(|t| t.is_over())
+                    && let Some(w) = window_of(&t)
+                {
+                    w.wish(&t, Wish::Close);
+                }
+                // the window that it was the last tab of
+                WINDOWS.with_borrow(Vec::clone).iter().for_each(|w| w.close_if_empty());
+            });
+        });
         let weak = Rc::downgrade(self);
         self.tabs.connect_create_window(move |_| weak.upgrade().map(|w| {
             let new = Window::new(&w.app);
@@ -412,16 +415,35 @@ impl Window {
     fn closing(self: &Rc<Self>, page: &adw::TabPage) {
         let command = tab_of(page).and_then(|t| t.busy()).filter(|_| Settings::shared().bool("confirm-close"));
         let Some(command) = command else {
-            return self.tabs.close_page_finish(page, true);
+            return self.finish(page);
         };
         let (w, page) = (self.clone(), page.clone());
         glib::spawn_future_local(async move {
             let yes = w.ask_stop("Close Tab?", &[command], "_Close Tab").await;
             // it may have ended in the meantime
             if page.child().root().is_some() {
-                w.tabs.close_page_finish(&page, yes);
+                if yes { w.finish(&page) } else { w.tabs.close_page_finish(&page, false) }
             }
         });
+    }
+
+    /// Closes the tab, and stops its program. Only here: a page that leaves the
+    /// window may as well be dragged.
+    fn finish(&self, page: &adw::TabPage) {
+        let child = page.child();
+        self.tabs.close_page_finish(page, true);
+        let gone = TABS.with_borrow_mut(|t| t.iter().position(|(root, _)| *root == child).map(|i| t.swap_remove(i)));
+        drop(gone);
+        self.close_if_empty();
+    }
+
+    /// Not while a tab is being dragged: it comes back when that is cancelled.
+    fn close_if_empty(&self) {
+        let dragged = || TABS.with_borrow(|t| t.iter().any(|(root, _)| root.root().is_none()));
+        if self.tabs.n_pages() == 0 && !dragged() {
+            self.sure.set(true);
+            self.window.close();
+        }
     }
 
     fn close_request(self: &Rc<Self>) -> glib::Propagation {

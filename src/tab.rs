@@ -54,6 +54,8 @@ pub struct Tab {
     fixed: Option<String>,
     running: RefCell<Option<(Running, Instant)>>,
     root_shell: Cell<bool>,
+    /// the program is done, and the tab can go
+    over: Cell<bool>,
     wish: OnceCell<Wisher>,
 }
 
@@ -94,6 +96,7 @@ impl Tab {
             fixed: title,
             running: RefCell::default(),
             root_shell: Cell::default(),
+            over: Cell::default(),
             wish: OnceCell::new(),
         });
         t.connect();
@@ -288,6 +291,7 @@ impl Tab {
         // a shell ends with the status of its last command, which says nothing
         let odd = self.custom || self.started.get().elapsed() < Duration::from_secs(1);
         if code == 0 || !odd {
+            self.over.set(true);
             return self.wish(Wish::Close);
         }
         self.stopped(&if libc::WIFEXITED(status) { format!("The command ended with status {code}") } else { format!("The command was stopped by signal {}", libc::WTERMSIG(status)) });
@@ -398,6 +402,10 @@ impl Tab {
     /// The command that closing would stop.
     pub fn busy(&self) -> Option<String> {
         self.pty.borrow().as_ref().and_then(Pty::running).map(|r| r.line())
+    }
+
+    pub fn is_over(&self) -> bool {
+        self.over.get()
     }
 
     pub fn is_root(&self) -> bool {
